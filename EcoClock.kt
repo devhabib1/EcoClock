@@ -46,7 +46,6 @@ object ClockPrefs {
         CityItem("Dubaï", 25.2048, 55.2708)
     )
 
-    // 5 couleurs familières adaptées Jour & Nuit AMOLED
     val COLORS = listOf(
         "Blanc Pur" to "#FFFFFF",
         "Bleu Cyan" to "#38BDF8",
@@ -55,7 +54,6 @@ object ClockPrefs {
         "Corail Nuit" to "#FB7185"
     )
 
-    // 5 styles d'horloge (Digitale Moderne, Fine, LED, Molette/Flip, Analogique)
     val STYLES = listOf(
         "Digitale Moderne",
         "Digitale Fine",
@@ -153,7 +151,53 @@ object ClockPrefs {
     }
 }
 
-// === VUE HORLOGE MULTI-STYLES (Moderne, Fine, LED, Molette/Flip, Analogique) ===
+// === ICÔNE BATTERIE VECTORIELLE HAUTE VISIBILITÉ ===
+class BatteryIconView(ctx: Context) : View(ctx) {
+    private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    private val bodyRect = RectF()
+    private val fillRect = RectF()
+    private val capRect = RectF()
+
+    var pct = 100
+    var tint = Color.parseColor("#34D399")
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val d = resources.displayMetrics.density
+        setMeasuredDimension((40f * d).toInt(), (21f * d).toInt())
+    }
+
+    override fun onDraw(canvas: Canvas) {
+        super.onDraw(canvas)
+        val d = resources.displayMetrics.density
+        val sw = 2.2f * d
+        val capW = 3.5f * d
+        val bodyW = width - capW - sw
+
+        strokePaint.color = tint
+        strokePaint.strokeWidth = sw
+        fillPaint.color = tint
+
+        bodyRect.set(sw / 2f, sw / 2f, bodyW, height - sw / 2f)
+        canvas.drawRoundRect(bodyRect, 4f * d, 4f * d, strokePaint)
+
+        // Borne droite de la pile
+        val capH = height * 0.44f
+        capRect.set(bodyW + sw * 0.3f, (height - capH) / 2f, width.toFloat(), (height + capH) / 2f)
+        canvas.drawRoundRect(capRect, 1.5f * d, 1.5f * d, fillPaint)
+
+        // Remplissage intérieur proportionnel au %
+        val pad = sw * 1.3f
+        val innerMaxW = (bodyRect.width() - pad * 2f).coerceAtLeast(0f)
+        val fillW = innerMaxW * (pct.coerceIn(0, 100) / 100f)
+        if (fillW > 0f) {
+            fillRect.set(bodyRect.left + pad, bodyRect.top + pad, bodyRect.left + pad + fillW, bodyRect.bottom - pad)
+            canvas.drawRoundRect(fillRect, 2f * d, 2f * d, fillPaint)
+        }
+    }
+}
+
+// === VUE HORLOGE MULTI-STYLES ===
 class ClockDisplayView(ctx: Context) : View(ctx) {
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val ghostPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -184,9 +228,8 @@ class ClockDisplayView(ctx: Context) : View(ctx) {
         val ss = String.format(Locale.US, "%02d", ssInt)
         val colonVisible = !blinkColon || (ssInt % 2 == 0)
 
-        val alphaMain = if (nightMode) 205 else 255
         paint.color = mainColor
-        paint.alpha = alphaMain
+        paint.alpha = if (nightMode) 205 else 255
 
         when (styleIdx) {
             0, 1 -> drawDigital(canvas, hh, mm, ss, colonVisible, styleIdx == 1)
@@ -203,14 +246,11 @@ class ClockDisplayView(ctx: Context) : View(ctx) {
         paint.textAlign = Paint.Align.LEFT
         paint.textSize = min(w * 0.22f, h * 0.68f)
 
-        val wHH = paint.measureText(hh)
-        val wCol = paint.measureText(":")
-        val wMM = paint.measureText(mm)
+        val wHH = paint.measureText(hh); val wCol = paint.measureText(":"); val wMM = paint.measureText(mm)
         val secPaint = Paint(paint).apply { textSize = paint.textSize * 0.34f; alpha = if (nightMode) 165 else 210 }
         val wSS = if (showSeconds) secPaint.measureText(" $ss") else 0f
 
-        val totalW = wHH + wCol + wMM + wSS
-        var x = (w - totalW) / 2f
+        var x = (w - (wHH + wCol + wMM + wSS)) / 2f
         val y = h / 2f - (paint.descent() + paint.ascent()) / 2f
 
         canvas.drawText(hh, x, y, paint); x += wHH
@@ -225,28 +265,20 @@ class ClockDisplayView(ctx: Context) : View(ctx) {
     private fun drawLed7Segment(canvas: Canvas, hh: String, mm: String, ss: String, colonOn: Boolean) {
         val w = width.toFloat(); val h = height.toFloat()
         val digitH = min(h * 0.72f, w * 0.24f)
-        val digitW = digitH * 0.54f
-        val gap = digitW * 0.22f
-        val colW = digitW * 0.36f
-        val secH = digitH * 0.36f
-        val secW = secH * 0.54f
+        val digitW = digitH * 0.54f; val gap = digitW * 0.22f; val colW = digitW * 0.36f
+        val secH = digitH * 0.36f; val secW = secH * 0.54f
         val secBlockW = if (showSeconds) gap + secW * 2 + gap * 0.6f else 0f
 
-        val totalW = digitW * 4 + gap * 2 + colW + gap * 1.4f + secBlockW
-        var x = (w - totalW) / 2f
+        var x = (w - (digitW * 4 + gap * 2 + colW + gap * 1.4f + secBlockW)) / 2f
         val y = (h - digitH) / 2f
 
-        ghostPaint.color = mainColor
-        ghostPaint.alpha = 22
-        ghostPaint.style = Paint.Style.FILL
+        ghostPaint.color = mainColor; ghostPaint.alpha = 22; ghostPaint.style = Paint.Style.FILL
         paint.style = Paint.Style.FILL
 
         draw7Seg(canvas, hh[0] - '0', x, y, digitW, digitH); x += digitW + gap
         draw7Seg(canvas, hh[1] - '0', x, y, digitW, digitH); x += digitW + gap * 0.7f
 
-        // LED Colon dots
-        val dotR = digitW * 0.11f
-        val cx = x + colW / 2f
+        val dotR = digitW * 0.11f; val cx = x + colW / 2f
         val cPaint = if (colonOn) paint else ghostPaint
         canvas.drawCircle(cx, y + digitH * 0.33f, dotR, cPaint)
         canvas.drawCircle(cx, y + digitH * 0.67f, dotR, cPaint)
@@ -256,8 +288,7 @@ class ClockDisplayView(ctx: Context) : View(ctx) {
         draw7Seg(canvas, mm[1] - '0', x, y, digitW, digitH); x += digitW
 
         if (showSeconds) {
-            val sy = y + digitH - secH
-            x += gap * 0.9f
+            val sy = y + digitH - secH; x += gap * 0.9f
             draw7Seg(canvas, ss[0] - '0', x, sy, secW, secH); x += secW + gap * 0.45f
             draw7Seg(canvas, ss[1] - '0', x, sy, secW, secH)
         }
@@ -265,16 +296,15 @@ class ClockDisplayView(ctx: Context) : View(ctx) {
 
     private fun draw7Seg(canvas: Canvas, num: Int, x: Float, y: Float, w: Float, h: Float) {
         val mask = segMasks[num.coerceIn(0, 9)]
-        val t = w * 0.18f
-        val halfH = h / 2f
+        val t = w * 0.18f; val halfH = h / 2f
         val segs = arrayOf(
-            RectF(x + t, y, x + w - t, y + t),                          // a (bit 6)
-            RectF(x + w - t, y + t * 0.6f, x + w, y + halfH - t * 0.4f),// b (bit 5)
-            RectF(x + w - t, y + halfH + t * 0.4f, x + w, y + h - t * 0.6f), // c (bit 4)
-            RectF(x + t, y + h - t, x + w - t, y + h),                  // d (bit 3)
-            RectF(x, y + halfH + t * 0.4f, x + t, y + h - t * 0.6f),    // e (bit 2)
-            RectF(x, y + t * 0.6f, x + t, y + halfH - t * 0.4f),        // f (bit 1)
-            RectF(x + t, y + halfH - t / 2f, x + w - t, y + halfH + t / 2f) // g (bit 0)
+            RectF(x + t, y, x + w - t, y + t),
+            RectF(x + w - t, y + t * 0.6f, x + w, y + halfH - t * 0.4f),
+            RectF(x + w - t, y + halfH + t * 0.4f, x + w, y + h - t * 0.6f),
+            RectF(x + t, y + h - t, x + w - t, y + h),
+            RectF(x, y + halfH + t * 0.4f, x + t, y + h - t * 0.6f),
+            RectF(x, y + t * 0.6f, x + t, y + halfH - t * 0.4f),
+            RectF(x + t, y + halfH - t / 2f, x + w - t, y + halfH + t / 2f)
         )
         for (i in 0..6) {
             val on = (mask and (1 shl (6 - i))) != 0
@@ -284,37 +314,27 @@ class ClockDisplayView(ctx: Context) : View(ctx) {
 
     private fun drawFlipWheel(canvas: Canvas, hh: String, mm: String, ss: String, colonOn: Boolean) {
         val w = width.toFloat(); val h = height.toFloat()
-        val boxH = min(h * 0.78f, w * 0.28f)
-        val boxW = boxH * 1.15f
-        val gap = boxW * 0.16f
+        val boxH = min(h * 0.78f, w * 0.28f); val boxW = boxH * 1.15f; val gap = boxW * 0.16f
         val secBoxW = if (showSeconds) gap + boxW * 0.52f else 0f
-        val totalW = boxW * 2 + gap + secBoxW
-        val startX = (w - totalW) / 2f
-        val top = (h - boxH) / 2f
+        val startX = (w - (boxW * 2 + gap + secBoxW)) / 2f; val top = (h - boxH) / 2f
 
         cardPaint.color = if (nightMode) Color.parseColor("#0D131F") else Color.parseColor("#111C2E")
-        linePaint.color = Color.BLACK
-        linePaint.strokeWidth = 3f
-
+        linePaint.color = Color.BLACK; linePaint.strokeWidth = 3f
         paint.typeface = Typeface.create("sans-serif-condensed", Typeface.BOLD)
         paint.textAlign = Paint.Align.CENTER
-        paint.textSize = boxH * 0.62f
 
         fun drawTile(txt: String, tx: Float, ty: Float, tw: Float, th: Float, tSize: Float) {
             rect.set(tx, ty, tx + tw, ty + th)
             canvas.drawRoundRect(rect, 18f, 18f, cardPaint)
             paint.textSize = tSize
-            val yTxt = ty + th / 2f - (paint.descent() + paint.ascent()) / 2f
-            canvas.drawText(txt, tx + tw / 2f, yTxt, paint)
+            canvas.drawText(txt, tx + tw / 2f, ty + th / 2f - (paint.descent() + paint.ascent()) / 2f, paint)
             canvas.drawLine(tx + 4f, ty + th / 2f, tx + tw - 4f, ty + th / 2f, linePaint)
         }
 
         drawTile(hh, startX, top, boxW, boxH, boxH * 0.62f)
         drawTile(mm, startX + boxW + gap, top, boxW, boxH, boxH * 0.62f)
 
-        // Blinking center colon between the two flip wheels
-        val dotAlpha = if (colonOn) (if (nightMode) 200 else 255) else 28
-        paint.alpha = dotAlpha
+        paint.alpha = if (colonOn) (if (nightMode) 200 else 255) else 28
         val cx = startX + boxW + gap / 2f
         canvas.drawCircle(cx, top + boxH * 0.36f, 4.5f, paint)
         canvas.drawCircle(cx, top + boxH * 0.64f, 4.5f, paint)
@@ -327,11 +347,8 @@ class ClockDisplayView(ctx: Context) : View(ctx) {
     }
 
     private fun drawAnalog(canvas: Canvas, cal: Calendar) {
-        val cx = width / 2f; val cy = height / 2f
-        val r = min(width, height) * 0.42f
-        val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE; strokeWidth = 4f; color = mainColor; alpha = if (nightMode) 90 else 140
-        }
+        val cx = width / 2f; val cy = height / 2f; val r = min(width, height) * 0.42f
+        val dialPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 4f; color = mainColor; alpha = if (nightMode) 90 else 140 }
         canvas.drawCircle(cx, cy, r, dialPaint)
 
         for (i in 0 until 12) {
@@ -341,26 +358,19 @@ class ClockDisplayView(ctx: Context) : View(ctx) {
             canvas.drawLine(cx + cos(ang).toFloat() * inner, cy + sin(ang).toFloat() * inner, cx + cos(ang).toFloat() * r * 0.96f, cy + sin(ang).toFloat() * r * 0.96f, dialPaint)
         }
 
-        val min = cal.get(Calendar.MINUTE)
-        val hr = (cal.get(Calendar.HOUR) + min / 60f)
-        val sec = cal.get(Calendar.SECOND)
-
+        val min = cal.get(Calendar.MINUTE); val hr = (cal.get(Calendar.HOUR) + min / 60f); val sec = cal.get(Calendar.SECOND)
         val handPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = mainColor; strokeCap = Paint.Cap.ROUND; alpha = if (nightMode) 210 else 255 }
         val hrAng = Math.toRadians((hr * 30f - 90f).toDouble())
-        handPaint.strokeWidth = 9f
-        canvas.drawLine(cx, cy, cx + cos(hrAng).toFloat() * r * 0.52f, cy + sin(hrAng).toFloat() * r * 0.52f, handPaint)
-
+        handPaint.strokeWidth = 9f; canvas.drawLine(cx, cy, cx + cos(hrAng).toFloat() * r * 0.52f, cy + sin(hrAng).toFloat() * r * 0.52f, handPaint)
         val minAng = Math.toRadians((min * 6f - 90f).toDouble())
-        handPaint.strokeWidth = 6f
-        canvas.drawLine(cx, cy, cx + cos(minAng).toFloat() * r * 0.76f, cy + sin(minAng).toFloat() * r * 0.76f, handPaint)
+        handPaint.strokeWidth = 6f; canvas.drawLine(cx, cy, cx + cos(minAng).toFloat() * r * 0.76f, cy + sin(minAng).toFloat() * r * 0.76f, handPaint)
 
         if (showSeconds) {
             val secAng = Math.toRadians((sec * 6f - 90f).toDouble())
             handPaint.color = Color.parseColor("#FB7185"); handPaint.strokeWidth = 3f
             canvas.drawLine(cx, cy, cx + cos(secAng).toFloat() * r * 0.84f, cy + sin(secAng).toFloat() * r * 0.84f, handPaint)
         }
-        paint.style = Paint.Style.FILL
-        canvas.drawCircle(cx, cy, 8f, paint)
+        paint.style = Paint.Style.FILL; canvas.drawCircle(cx, cy, 8f, paint)
     }
 }
 
@@ -371,8 +381,8 @@ class MainActivity : Activity() {
     private lateinit var clockView: ClockDisplayView
     private lateinit var tvDate: TextView
     private lateinit var batRow: LinearLayout
+    private lateinit var batIcon: BatteryIconView
     private lateinit var tvBattery: TextView
-    private lateinit var batBarFill: View
     private lateinit var tvWeather: TextView
     private lateinit var btnGear: TextView
     private lateinit var btnDayNight: TextView
@@ -384,7 +394,6 @@ class MainActivity : Activity() {
     private val ticker = object : Runnable {
         override fun run() {
             updateClockUI()
-            // Clignotement fluide chaque seconde (ou chaque minute si ni secondes ni clignotement)
             val needSecondTick = ClockPrefs.showSeconds(this@MainActivity) || ClockPrefs.blinkColon(this@MainActivity)
             val delay = if (needSecondTick) 1000L - (System.currentTimeMillis() % 1000L)
                         else 60000L - (System.currentTimeMillis() % 60000L)
@@ -405,24 +414,21 @@ class MainActivity : Activity() {
         clockBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setPadding(24, 24, 24, 24) }
 
         clockView = ClockDisplayView(this)
-        tvDate = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); setTextColor(Color.parseColor("#94A3B8")); gravity = Gravity.CENTER; setPadding(0, 6, 0, 14) }
+        tvDate = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); setTextColor(Color.parseColor("#94A3B8")); gravity = Gravity.CENTER; setPadding(0, 6, 0, 16) }
 
-        // Ligne batterie : icône + % + barre visuelle fine
-        batRow = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER }
-        tvBattery = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f); typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER }
-        val barTrack = FrameLayout(this).apply {
-            background = GradientDrawable().apply { setColor(Color.parseColor("#1E293B")); cornerRadius = 8f }
+        // Batterie claire et très visible : icône pile vectorielle + gros pourcentage (sans ligne dessous)
+        batRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; setPadding(0, 4, 0, 6) }
+        batIcon = BatteryIconView(this)
+        tvBattery = TextView(this).apply {
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 26f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setPadding((10f * resources.displayMetrics.density).toInt(), 0, 0, 0)
         }
-        batBarFill = View(this).apply {
-            background = GradientDrawable().apply { setColor(Color.parseColor("#34D399")); cornerRadius = 8f }
-        }
-        val barW = (130f * resources.displayMetrics.density).toInt()
-        val barH = (5f * resources.displayMetrics.density).toInt()
-        barTrack.addView(batBarFill, FrameLayout.LayoutParams(barW / 2, barH))
+        batRow.addView(batIcon)
         batRow.addView(tvBattery)
-        batRow.addView(barTrack, LinearLayout.LayoutParams(barW, barH).apply { topMargin = 6 })
 
-        tvWeather = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f); setTextColor(Color.parseColor("#38BDF8")); gravity = Gravity.CENTER; setPadding(0, 14, 0, 0) }
+        tvWeather = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f); setTextColor(Color.parseColor("#38BDF8")); gravity = Gravity.CENTER; setPadding(0, 12, 0, 0) }
 
         clockBox.addView(clockView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         clockBox.addView(tvDate)
@@ -430,20 +436,12 @@ class MainActivity : Activity() {
         clockBox.addView(tvWeather)
         root.addView(clockBox, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
 
-        // Petit rond denté Paramètres (seul ce bouton ouvre le menu !)
         val btnSize = (46f * resources.displayMetrics.density).toInt()
         val margin = (18f * resources.displayMetrics.density).toInt()
         fun makeCircleBtn(icon: String): TextView {
             return TextView(this).apply {
-                text = icon
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
-                gravity = Gravity.CENTER
-                setTextColor(Color.WHITE)
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL
-                    setColor(Color.parseColor("#26FFFFFF"))
-                    setStroke(2, Color.parseColor("#33FFFFFF"))
-                }
+                text = icon; setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f); gravity = Gravity.CENTER; setTextColor(Color.WHITE)
+                background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.parseColor("#26FFFFFF")); setStroke(2, Color.parseColor("#33FFFFFF")) }
             }
         }
 
@@ -458,7 +456,6 @@ class MainActivity : Activity() {
 
         root.addView(btnGear, FrameLayout.LayoutParams(btnSize, btnSize, Gravity.BOTTOM or Gravity.END).apply { setMargins(margin, margin, margin, margin) })
         root.addView(btnDayNight, FrameLayout.LayoutParams(btnSize, btnSize, Gravity.BOTTOM or Gravity.START).apply { setMargins(margin, margin, margin, margin) })
-
         setContentView(root)
     }
 
@@ -517,12 +514,10 @@ class MainActivity : Activity() {
         if (ClockPrefs.showBattery(this)) {
             batRow.visibility = View.VISIBLE
             val (pct, charging, col) = ClockPrefs.getBatteryInfo(this)
-            tvBattery.text = "🔋 $pct%${if (charging) " ⚡" else ""}"
+            batIcon.pct = pct; batIcon.tint = col; batIcon.invalidate()
+            tvBattery.text = "$pct%${if (charging) " ⚡" else ""}"
             tvBattery.setTextColor(col)
-            (batBarFill.background as? GradientDrawable)?.setColor(col)
-            val trackW = (130f * resources.displayMetrics.density).toInt()
-            batBarFill.layoutParams = (batBarFill.layoutParams as FrameLayout.LayoutParams).apply { width = (trackW * pct / 100).coerceAtLeast(6) }
-            batRow.alpha = if (night) 0.75f else 1.0f
+            batRow.alpha = if (night) 0.80f else 1.0f
         } else batRow.visibility = View.GONE
 
         tvWeather.visibility = if (ClockPrefs.showWeather(this)) View.VISIBLE else View.GONE
@@ -545,22 +540,10 @@ class MainActivity : Activity() {
         addToggle("Afficher la Météo & Temp.", ClockPrefs.showWeather(this)) { ClockPrefs.setShowWeather(this, it) }
         addToggle("Garder l'écran allumé", ClockPrefs.keepScreenOn(this)) { ClockPrefs.setKeepScreenOn(this, it) }
 
-        val styleSpin = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, ClockPrefs.STYLES)
-            setSelection(ClockPrefs.styleIdx(this@MainActivity))
-        }
-        val colSpin = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, ClockPrefs.COLORS.map { it.first })
-            setSelection(ClockPrefs.colorIdx(this@MainActivity))
-        }
-        val dnSpin = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Automatique (Nuit 21h–07h)", "Nuit AMOLED", "Jour"))
-            setSelection(ClockPrefs.dayNightMode(this@MainActivity))
-        }
-        val citySpin = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, ClockPrefs.CITIES.map { it.name })
-            setSelection(ClockPrefs.cityIdx(this@MainActivity))
-        }
+        val styleSpin = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, ClockPrefs.STYLES); setSelection(ClockPrefs.styleIdx(this@MainActivity)) }
+        val colSpin = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, ClockPrefs.COLORS.map { it.first }); setSelection(ClockPrefs.colorIdx(this@MainActivity)) }
+        val dnSpin = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("Automatique (Nuit 21h–07h)", "Nuit AMOLED", "Jour")); setSelection(ClockPrefs.dayNightMode(this@MainActivity)) }
+        val citySpin = Spinner(this).apply { adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, ClockPrefs.CITIES.map { it.name }); setSelection(ClockPrefs.cityIdx(this@MainActivity)) }
 
         panel.addView(TextView(this).apply { text = "Style d'horloge (5 choix) :"; setPadding(0, 14, 0, 4) }); panel.addView(styleSpin)
         panel.addView(TextView(this).apply { text = "Couleur (5 choix) :"; setPadding(0, 12, 0, 4) }); panel.addView(colSpin)
@@ -590,6 +573,8 @@ class MainActivity : Activity() {
 class NightDreamService : DreamService() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var clockView: ClockDisplayView
+    private lateinit var batRow: LinearLayout
+    private lateinit var batIcon: BatteryIconView
     private lateinit var tvBat: TextView
     private lateinit var tvWx: TextView
     private lateinit var box: LinearLayout
@@ -604,10 +589,11 @@ class NightDreamService : DreamService() {
             clockView.invalidate()
 
             if (ClockPrefs.showBattery(this@NightDreamService)) {
-                tvBat.visibility = View.VISIBLE
+                batRow.visibility = View.VISIBLE
                 val (pct, chg, col) = ClockPrefs.getBatteryInfo(this@NightDreamService)
-                tvBat.text = "🔋 $pct%${if (chg) " ⚡" else ""}"; tvBat.setTextColor(col)
-            } else tvBat.visibility = View.GONE
+                batIcon.pct = pct; batIcon.tint = col; batIcon.invalidate()
+                tvBat.text = "$pct%${if (chg) " ⚡" else ""}"; tvBat.setTextColor(col)
+            } else batRow.visibility = View.GONE
 
             tvWx.visibility = if (ClockPrefs.showWeather(this@NightDreamService)) View.VISIBLE else View.GONE
             tvWx.text = ClockPrefs.getCachedWeather(this@NightDreamService)
@@ -623,10 +609,13 @@ class NightDreamService : DreamService() {
         isInteractive = false; isFullscreen = true; isScreenBright = false
         box = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER; setBackgroundColor(Color.BLACK) }
         clockView = ClockDisplayView(this)
-        tvBat = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f); alpha = 0.72f; setPadding(0, 14, 0, 4) }
+        batRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER; alpha = 0.78f; setPadding(0, 14, 0, 6) }
+        batIcon = BatteryIconView(this)
+        tvBat = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 24f); typeface = Typeface.DEFAULT_BOLD; setPadding((8f * resources.displayMetrics.density).toInt(), 0, 0, 0) }
+        batRow.addView(batIcon); batRow.addView(tvBat)
         tvWx = TextView(this).apply { setTextSize(TypedValue.COMPLEX_UNIT_SP, 16f); setTextColor(Color.parseColor("#38BDF8")); alpha = 0.65f }
         box.addView(clockView, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
-        box.addView(tvBat); box.addView(tvWx)
+        box.addView(batRow); box.addView(tvWx)
         setContentView(box)
     }
 
@@ -649,7 +638,7 @@ class ClockWidgetProvider : AppWidgetProvider() {
             val timeStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(now)
             val dateStr = SimpleDateFormat("EEE dd MMM", Locale.FRENCH).format(now).replaceFirstChar { it.uppercase() }
             val (pct, chg, batCol) = ClockPrefs.getBatteryInfo(ctx)
-            val batStr = "🔋 $pct%${if (chg) " ⚡" else ""}"
+            val batStr = "$pct%${if (chg) " ⚡" else ""}"
             val wxStr = ClockPrefs.getCachedWeather(ctx)
             val pi = PendingIntent.getActivity(ctx, 0, Intent(ctx, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
 
